@@ -1,13 +1,29 @@
 document.addEventListener("DOMContentLoaded", async () => {
   const store = window.PortailStore;
 
+  const state = {
+    documents: [],
+    announcements: [],
+    delegateProfile: null,
+  };
+
   const elements = {
     gate: document.getElementById("admin-gate"),
     configWarning: document.getElementById("admin-config-warning"),
     loginCard: document.getElementById("admin-login-card"),
+    registerCard: document.getElementById("admin-register-card"),
+    setupCard: document.getElementById("admin-setup-card"),
     app: document.getElementById("admin-app"),
     loginForm: document.getElementById("admin-login-form"),
     loginError: document.getElementById("login-error"),
+    registerForm: document.getElementById("admin-register-form"),
+    registerError: document.getElementById("register-error"),
+    registerSuccess: document.getElementById("register-success"),
+    setupForm: document.getElementById("delegate-setup-form"),
+    setupError: document.getElementById("setup-error"),
+    setupDisplayName: document.getElementById("setup-display-name"),
+    setupSpaceName: document.getElementById("setup-space-name"),
+    setupSpaceSlug: document.getElementById("setup-space-slug"),
     logoutButton: document.getElementById("admin-logout"),
     documentForm: document.getElementById("document-form"),
     documentFormTitle: document.getElementById("document-form-title"),
@@ -31,18 +47,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     announcementCount: document.getElementById("admin-announcement-count"),
   };
 
+  let editingDocumentId = null;
+  let editingDocumentFilePath = null;
+  let editingAnnouncementId = null;
+
   if (!store.isConfigured()) {
     elements.gate.hidden = false;
     elements.configWarning.hidden = false;
     elements.loginCard.hidden = true;
+    elements.registerCard.hidden = true;
+    elements.setupCard.hidden = true;
     elements.app.hidden = true;
     return;
   }
-
-  const state = { documents: [], announcements: [] };
-  let editingDocumentId = null;
-  let editingDocumentFilePath = null;
-  let editingAnnouncementId = null;
 
   function subjectsCount() {
     return new Set(state.documents.map((item) => item.subject).filter(Boolean))
@@ -56,15 +73,36 @@ document.addEventListener("DOMContentLoaded", async () => {
       state.announcements.length.toString();
   }
 
+  function hideAuthMessages() {
+    elements.loginError.hidden = true;
+    elements.registerError.hidden = true;
+    elements.setupError.hidden = true;
+  }
+
   function showApp() {
     elements.gate.hidden = true;
     elements.app.hidden = false;
   }
 
   function showLogin() {
+    state.delegateProfile = null;
     elements.gate.hidden = false;
+    elements.configWarning.hidden = true;
     elements.loginCard.hidden = false;
+    elements.registerCard.hidden = false;
+    elements.setupCard.hidden = true;
     elements.app.hidden = true;
+    hideAuthMessages();
+  }
+
+  function showSetup() {
+    elements.gate.hidden = false;
+    elements.configWarning.hidden = true;
+    elements.loginCard.hidden = true;
+    elements.registerCard.hidden = true;
+    elements.setupCard.hidden = false;
+    elements.app.hidden = true;
+    hideAuthMessages();
   }
 
   function resetDocumentForm() {
@@ -113,8 +151,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     editingAnnouncementId = announcement.id;
 
     document.getElementById("announcement-title").value = announcement.title;
-    document.getElementById("announcement-message").value =
-      announcement.message;
+    document.getElementById("announcement-message").value = announcement.message;
     document.getElementById("announcement-date").value = announcement.date;
 
     elements.announcementFormTitle.textContent = "Modifier l'annonce";
@@ -204,6 +241,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             await store.deleteDocument(
               button.dataset.deleteDocument,
               button.dataset.filePath,
+              state.delegateProfile.id,
             );
             await refresh();
           } catch (error) {
@@ -263,7 +301,10 @@ document.addEventListener("DOMContentLoaded", async () => {
               resetAnnouncementForm();
             }
 
-            await store.deleteAnnouncement(button.dataset.deleteAnnouncement);
+            await store.deleteAnnouncement(
+              button.dataset.deleteAnnouncement,
+              state.delegateProfile.id,
+            );
             await refresh();
           } catch (error) {
             window.alert(
@@ -275,9 +316,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function refresh() {
+    if (!state.delegateProfile) {
+      return;
+    }
+
     try {
-      state.documents = await store.getDocuments();
-      state.announcements = await store.getAnnouncements();
+      state.documents = await store.getDocuments({
+        delegateId: state.delegateProfile.id,
+      });
+      state.announcements = await store.getAnnouncements({
+        delegateId: state.delegateProfile.id,
+      });
     } catch (error) {
       console.error(error);
       return;
@@ -289,17 +338,35 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function handleSession(session) {
-    if (session) {
+    if (!session) {
+      showLogin();
+      return;
+    }
+
+    try {
+      const profile = await store.getCurrentDelegateProfile();
+
+      if (!profile) {
+        elements.setupDisplayName.value = "";
+        elements.setupSpaceName.value = "";
+        elements.setupSpaceSlug.value = "";
+        delete elements.setupSpaceSlug.dataset.manual;
+        showSetup();
+        return;
+      }
+
+      state.delegateProfile = profile;
       showApp();
       await refresh();
-    } else {
+    } catch (error) {
+      console.error(error);
       showLogin();
     }
   }
 
   elements.loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    elements.loginError.hidden = true;
+    hideAuthMessages();
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;
@@ -311,6 +378,81 @@ document.addEventListener("DOMContentLoaded", async () => {
       elements.loginError.textContent =
         "Connexion refusée. Vérifiez l'identifiant et le mot de passe.";
       elements.loginError.hidden = false;
+    }
+  });
+
+  elements.registerForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideAuthMessages();
+    elements.registerSuccess.hidden = true;
+
+    const email = document.getElementById("register-email").value.trim();
+    const password = document.getElementById("register-password").value;
+    const passwordConfirm = document.getElementById(
+      "register-password-confirm",
+    ).value;
+
+    if (password.length < 6) {
+      elements.registerError.textContent =
+        "Le mot de passe doit contenir au moins 6 caractères.";
+      elements.registerError.hidden = false;
+      return;
+    }
+
+    if (password !== passwordConfirm) {
+      elements.registerError.textContent =
+        "La confirmation du mot de passe ne correspond pas.";
+      elements.registerError.hidden = false;
+      return;
+    }
+
+    try {
+      const result = await store.signUpDelegate({ email, password });
+      elements.registerForm.reset();
+      elements.registerSuccess.hidden = false;
+
+      if (!result.needsEmailConfirmation) {
+        await handleSession(result.session);
+      }
+    } catch (error) {
+      elements.registerError.textContent =
+        error.message || "Inscription impossible pour le moment.";
+      elements.registerError.hidden = false;
+    }
+  });
+
+  elements.setupSpaceName.addEventListener("input", () => {
+    const generated = store.normalizeSlug(elements.setupSpaceName.value);
+    if (elements.setupSpaceSlug.dataset.manual !== "true") {
+      elements.setupSpaceSlug.value = generated;
+    }
+  });
+
+  elements.setupSpaceSlug.addEventListener("input", () => {
+    elements.setupSpaceSlug.dataset.manual = "true";
+  });
+
+  elements.setupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideAuthMessages();
+
+    const displayName = elements.setupDisplayName.value.trim();
+    const spaceName = elements.setupSpaceName.value.trim();
+    const spaceSlug = elements.setupSpaceSlug.value.trim();
+
+    try {
+      const profile = await store.createDelegateProfile({
+        displayName,
+        spaceName,
+        spaceSlug,
+      });
+      state.delegateProfile = profile;
+      showApp();
+      await refresh();
+    } catch (error) {
+      elements.setupError.textContent =
+        error.message || "Création de l'espace impossible.";
+      elements.setupError.hidden = false;
     }
   });
 
@@ -344,6 +486,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       : "Publication en cours...";
 
     const payload = {
+      delegateId: state.delegateProfile.id,
       title: document.getElementById("doc-title").value.trim(),
       subject: document.getElementById("doc-subject").value.trim(),
       teacher: document.getElementById("doc-teacher").value.trim(),
@@ -392,6 +535,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       : "Publication en cours...";
 
     const payload = {
+      delegateId: state.delegateProfile.id,
       title: document.getElementById("announcement-title").value.trim(),
       message: document.getElementById("announcement-message").value.trim(),
       date: document.getElementById("announcement-date").value,
@@ -426,9 +570,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   elements.changePasswordForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const newPassword = document
-      .getElementById("new-admin-password")
-      .value.trim();
+    const newPassword = document.getElementById("new-admin-password").value.trim();
 
     if (newPassword.length < 6) {
       window.alert("Le mot de passe doit contenir au moins 6 caractères.");
@@ -448,6 +590,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const session = await store.getSession();
   await handleSession(session);
+
   store.onAuthStateChange(handleSession);
   store.subscribeToChanges(async (payload) => {
     if (!elements.app.hidden) {
