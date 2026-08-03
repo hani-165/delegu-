@@ -2,6 +2,7 @@
   const CHANNEL_NAME = "portail-des-cours-changes";
   const DOCUMENTS_TABLE = "documents";
   const ANNOUNCEMENTS_TABLE = "announcements";
+  const DELEGATES_TABLE = "delegates";
   const STORAGE_BUCKET = "documents";
 
   function getClient() {
@@ -61,12 +62,151 @@
     return filename.split(".").pop().toUpperCase();
   }
 
-  async function getDocuments() {
+  function normalizeSlug(value) {
+    return (value || "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "");
+  }
+
+  async function getDelegates() {
     const client = getClient();
     const { data, error } = await client
-      .from(DOCUMENTS_TABLE)
+      .from(DELEGATES_TABLE)
+      .select("id, display_name, space_name, space_slug, created_at")
+      .order("space_name", { ascending: true });
+
+    if (error) {
+      throw error;
+    }
+
+    return data || [];
+  }
+
+  async function getDelegateBySlug(spaceSlug) {
+    const client = getClient();
+    const normalized = normalizeSlug(spaceSlug);
+
+    if (!normalized) {
+      return null;
+    }
+
+    const { data, error } = await client
+      .from(DELEGATES_TABLE)
+      .select("id, display_name, space_name, space_slug, created_at")
+      .eq("space_slug", normalized)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return data;
+  }
+
+  async function getCurrentDelegateProfile() {
+    const session = await getSession();
+
+    if (!session) {
+      return null;
+    }
+
+    const client = getClient();
+    const { data, error } = await client
+      .from(DELEGATES_TABLE)
       .select("*")
+      .eq("user_id", session.user.id)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return data;
+  }
+
+  async function createDelegateProfile(payload) {
+    const session = await getSession();
+
+    if (!session) {
+      throw new Error(
+        "Vous devez être connecté(e) pour créer un espace délégué.",
+      );
+    }
+
+    const displayName = (payload.displayName || "").trim();
+    const spaceName = (payload.spaceName || "").trim();
+    const spaceSlug = normalizeSlug(payload.spaceSlug || payload.spaceName);
+
+    if (displayName.length < 2) {
+      throw new Error("Le nom du délégué doit contenir au moins 2 caractères.");
+    }
+
+    if (spaceName.length < 2) {
+      throw new Error("Le nom de l'espace doit contenir au moins 2 caractères.");
+    }
+
+    if (spaceSlug.length < 3) {
+      throw new Error(
+        "Le lien de l'espace doit contenir au moins 3 caractères.",
+      );
+    }
+
+    const client = getClient();
+    const { data, error } = await client
+      .from(DELEGATES_TABLE)
+      .insert({
+        user_id: session.user.id,
+        display_name: displayName,
+        space_name: spaceName,
+        space_slug: spaceSlug,
+      })
+      .select("*")
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return data;
+  }
+
+  async function signUpDelegate(payload) {
+    const client = getClient();
+    const { data, error } = await client.auth.signUp({
+      email: payload.email,
+      password: payload.password,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return {
+      session: data.session,
+      needsEmailConfirmation: !data.session,
+    };
+  }
+
+  async function getDocuments(options = {}) {
+    const client = getClient();
+    let query = client
+      .from(DOCUMENTS_TABLE)
+      .select(
+        "*, delegate:delegate_id(id, display_name, space_name, space_slug)",
+      )
       .order("created_at", { ascending: false });
+
+    if (options.delegateId) {
+      query = query.eq("delegate_id", options.delegateId);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       throw error;
@@ -96,6 +236,7 @@
     }
 
     const { error: insertError } = await client.from(DOCUMENTS_TABLE).insert({
+      delegate_id: payload.delegateId,
       title: payload.title,
       subject: payload.subject,
       teacher: payload.teacher,
@@ -142,10 +283,13 @@
       updateFields.file_type = file.type || "application/octet-stream";
     }
 
-    const { error } = await client
-      .from(DOCUMENTS_TABLE)
-      .update(updateFields)
-      .eq("id", id);
+    let query = client.from(DOCUMENTS_TABLE).update(updateFields).eq("id", id);
+
+    if (payload.delegateId) {
+      query = query.eq("delegate_id", payload.delegateId);
+    }
+
+    const { error } = await query;
 
     if (error) {
       if (payload.file) {
@@ -163,9 +307,15 @@
     }
   }
 
-  async function deleteDocument(id, filePath) {
+  async function deleteDocument(id, filePath, delegateId) {
     const client = getClient();
-    const { error } = await client.from(DOCUMENTS_TABLE).delete().eq("id", id);
+    let query = client.from(DOCUMENTS_TABLE).delete().eq("id", id);
+
+    if (delegateId) {
+      query = query.eq("delegate_id", delegateId);
+    }
+
+    const { error } = await query;
 
     if (error) {
       throw error;
@@ -188,12 +338,20 @@
     link.remove();
   }
 
-  async function getAnnouncements() {
+  async function getAnnouncements(options = {}) {
     const client = getClient();
-    const { data, error } = await client
+    let query = client
       .from(ANNOUNCEMENTS_TABLE)
-      .select("*")
+      .select(
+        "*, delegate:delegate_id(id, display_name, space_name, space_slug)",
+      )
       .order("date", { ascending: false });
+
+    if (options.delegateId) {
+      query = query.eq("delegate_id", options.delegateId);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       throw error;
@@ -205,6 +363,7 @@
   async function addAnnouncement(payload) {
     const client = getClient();
     const { error } = await client.from(ANNOUNCEMENTS_TABLE).insert({
+      delegate_id: payload.delegateId,
       title: payload.title,
       message: payload.message,
       date: payload.date,
@@ -217,7 +376,7 @@
 
   async function updateAnnouncement(id, payload) {
     const client = getClient();
-    const { error } = await client
+    let query = client
       .from(ANNOUNCEMENTS_TABLE)
       .update({
         title: payload.title,
@@ -226,17 +385,26 @@
       })
       .eq("id", id);
 
+    if (payload.delegateId) {
+      query = query.eq("delegate_id", payload.delegateId);
+    }
+
+    const { error } = await query;
+
     if (error) {
       throw error;
     }
   }
 
-  async function deleteAnnouncement(id) {
+  async function deleteAnnouncement(id, delegateId) {
     const client = getClient();
-    const { error } = await client
-      .from(ANNOUNCEMENTS_TABLE)
-      .delete()
-      .eq("id", id);
+    let query = client.from(ANNOUNCEMENTS_TABLE).delete().eq("id", id);
+
+    if (delegateId) {
+      query = query.eq("delegate_id", delegateId);
+    }
+
+    const { error } = await query;
 
     if (error) {
       throw error;
@@ -313,6 +481,12 @@
     formatDate,
     formatFileSize,
     getExtension,
+    normalizeSlug,
+    getDelegates,
+    getDelegateBySlug,
+    getCurrentDelegateProfile,
+    createDelegateProfile,
+    signUpDelegate,
     getDocuments,
     addDocument,
     updateDocument,

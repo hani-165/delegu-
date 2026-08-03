@@ -1,9 +1,12 @@
 document.addEventListener("DOMContentLoaded", async () => {
   const store = window.PortailStore;
+  const params = new URLSearchParams(window.location.search);
+  const spaceSlug = params.get("espace");
 
   const state = {
     documents: [],
     announcements: [],
+    delegateProfile: null,
     search: "",
     subject: "Tous",
   };
@@ -19,6 +22,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     announcements: document.getElementById("public-announcements"),
     announcementsEmpty: document.getElementById("public-announcements-empty"),
     lastUpdate: document.getElementById("public-last-update"),
+    spaceMessage: document.getElementById("public-space-message"),
   };
 
   function uniqueSubjects(documents) {
@@ -118,9 +122,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     elements.documents.querySelectorAll("[data-download]").forEach((button) => {
       button.addEventListener("click", () => {
-        const item = documents.find(
-          (doc) => doc.id === button.dataset.download,
-        );
+        const item = documents.find((doc) => doc.id === button.dataset.download);
         if (item) {
           store.downloadDocument(item);
         }
@@ -146,21 +148,58 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  function showAccessError(message) {
+    state.documents = [];
+    state.announcements = [];
+    elements.spaceMessage.textContent = message;
+    elements.lastUpdate.textContent = "";
+    elements.documents.innerHTML = "";
+    elements.announcements.innerHTML = "";
+    elements.empty.hidden = false;
+    elements.announcementsEmpty.hidden = false;
+    elements.docCount.textContent = "0";
+    elements.subjectCount.textContent = "0";
+    elements.announcementCount.textContent = "0";
+    elements.filters.innerHTML = "";
+    elements.search.disabled = true;
+  }
+
   async function refresh() {
     if (!store.isConfigured()) {
-      elements.lastUpdate.textContent =
-        "Le service est momentanément indisponible. Merci de réessayer plus tard.";
-      elements.empty.hidden = false;
+      showAccessError(
+        "Le service est momentanément indisponible. Merci de réessayer plus tard.",
+      );
+      return;
+    }
+
+    if (!spaceSlug) {
+      showAccessError(
+        "Accès refusé: lien étudiant invalide. Utilisez le lien complet de votre déléguée (?espace=...).",
+      );
       return;
     }
 
     try {
-      state.documents = await store.getDocuments();
-      state.announcements = await store.getAnnouncements();
+      const delegate = await store.getDelegateBySlug(spaceSlug);
+
+      if (!delegate) {
+        showAccessError(
+          "Accès refusé: cet espace déléguée n'existe pas ou n'est plus disponible.",
+        );
+        return;
+      }
+
+      state.delegateProfile = delegate;
+      elements.spaceMessage.textContent = `Espace: ${delegate.space_name} (${delegate.display_name})`;
+
+      state.documents = await store.getDocuments({ delegateId: delegate.id });
+      state.announcements = await store.getAnnouncements({
+        delegateId: delegate.id,
+      });
+      elements.search.disabled = false;
     } catch (error) {
       console.error(error);
-      elements.lastUpdate.textContent =
-        "Impossible de charger les documents pour le moment.";
+      showAccessError("Impossible de charger les documents pour le moment.");
       return;
     }
 

@@ -29,7 +29,7 @@
                     <div class="brand-mark">PC</div>
                     <div>
                         <p class="brand-title">Portail des cours</p>
-                        <p class="brand-subtitle">Espace du délégué</p>
+                        <p class="brand-subtitle">Espace des déléguées</p>
                     </div>
                 </div>
 
@@ -106,10 +106,10 @@
                                 />
                             </svg>
                         </div>
-                        <p class="section-label">Accès délégué</p>
-                        <h1>Connexion du délégué</h1>
+                        <p class="section-label">Accès déléguée</p>
+                        <h1>Connexion déléguée</h1>
                         <p>
-                            Connectez-vous avec votre compte délégué pour
+                            Connectez-vous avec votre compte pour
                             publier des documents et gérer les annonces de la
                             promotion.
                         </p>
@@ -120,7 +120,7 @@
                                     id="login-email"
                                     type="email"
                                     required
-                                    placeholder="delegue@exemple.com"
+                                    placeholder="deleguee@exemple.com"
                                     autocomplete="username"
                                 />
                             </label>
@@ -139,6 +139,135 @@
                             </button>
                         </form>
                         <p id="login-error" class="form-error" hidden></p>
+                        <div class="info-note">
+                            <strong>Nouveau compte ?</strong>
+                            <p>
+                                Créez un compte déléguée, puis connectez-vous.
+                                Vous pourrez ensuite créer votre espace
+                                personnel.
+                            </p>
+                        </div>
+                    </article>
+
+                    <article
+                        id="admin-register-card"
+                        class="card auth-card"
+                    >
+                        <div class="auth-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24">
+                                <path
+                                    d="M15 13a4 4 0 1 0-6 0 5 5 0 0 0-3 4.58V19h12v-1.42A5 5 0 0 0 15 13Zm-3-7a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"
+                                />
+                            </svg>
+                        </div>
+                        <p class="section-label">Inscription déléguée</p>
+                        <h1>Créer un compte</h1>
+                        <p>
+                            Chaque déléguée peut créer son compte et gérer son
+                            propre espace.
+                        </p>
+                        <form id="admin-register-form" class="stack-form">
+                            <label>
+                                <span>Adresse e-mail</span>
+                                <input
+                                    id="register-email"
+                                    type="email"
+                                    required
+                                    placeholder="deleguee@exemple.com"
+                                    autocomplete="email"
+                                />
+                            </label>
+                            <label>
+                                <span>Mot de passe</span>
+                                <input
+                                    id="register-password"
+                                    type="password"
+                                    minlength="6"
+                                    required
+                                    placeholder="Minimum 6 caractères"
+                                    autocomplete="new-password"
+                                />
+                            </label>
+                            <label>
+                                <span>Confirmer le mot de passe</span>
+                                <input
+                                    id="register-password-confirm"
+                                    type="password"
+                                    minlength="6"
+                                    required
+                                    placeholder="Répétez le mot de passe"
+                                    autocomplete="new-password"
+                                />
+                            </label>
+                            <button class="button button-secondary" type="submit">
+                                Créer mon compte
+                            </button>
+                        </form>
+                        <p id="register-error" class="form-error" hidden></p>
+                        <div
+                            id="register-success"
+                            class="info-note info-note-success"
+                            hidden
+                        >
+                            <strong>Compte créé</strong>
+                            <p>
+                                Vérifiez votre e-mail si demandé, puis
+                                connectez-vous pour finaliser votre espace.
+                            </p>
+                        </div>
+                    </article>
+
+                    <article
+                        id="admin-setup-card"
+                        class="card auth-card"
+                        hidden
+                    >
+                        <div class="auth-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24">
+                                <path
+                                    d="M12 2a5 5 0 0 1 5 5v1h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5Zm3 6V7a3 3 0 1 0-6 0v1h6Z"
+                                />
+                            </svg>
+                        </div>
+                        <p class="section-label">Votre espace</p>
+                        <h1>Finaliser l’espace déléguée</h1>
+                        <p>
+                            Choisissez le nom visible et le lien public de votre
+                            espace.
+                        </p>
+                        <form id="delegate-setup-form" class="stack-form">
+                            <label>
+                                <span>Nom de la déléguée</span>
+                                <input
+                                    id="setup-display-name"
+                                    type="text"
+                                    required
+                                    placeholder="Ex: Natacha Yao"
+                                />
+                            </label>
+                            <label>
+                                <span>Nom de l’espace</span>
+                                <input
+                                    id="setup-space-name"
+                                    type="text"
+                                    required
+                                    placeholder="Ex: L3 Droit - Groupe A"
+                                />
+                            </label>
+                            <label>
+                                <span>Lien public (slug)</span>
+                                <input
+                                    id="setup-space-slug"
+                                    type="text"
+                                    required
+                                    placeholder="Ex: l3-droit-groupe-a"
+                                />
+                            </label>
+                            <button class="button button-primary" type="submit">
+                                Créer mon espace
+                            </button>
+                        </form>
+                        <p id="setup-error" class="form-error" hidden></p>
                     </article>
                 </section>
 
